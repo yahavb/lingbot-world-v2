@@ -190,7 +190,7 @@ spec:
         - name: node-cache
           hostPath:
             path: /opt/lingbot-world-v2
-            type: Directory
+            type: DirectoryOrCreate
         - name: logs
           emptyDir: {}
         - name: dshm
