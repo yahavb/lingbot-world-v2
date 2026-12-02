@@ -74,7 +74,7 @@ spec:
             | tee -a /logs/serve.log | grep --line-buffered -avE "AliasingInfo|Mutated inputs|Detected collective"
         env:
         - name: CACHE_VERSION
-          value: mono4
+          value: mono4-sdk234
         - name: LINGBOT_REANCHOR_FRAMES
           value: "0"
         - name: BRANCH
@@ -305,7 +305,8 @@ spec:
           value: http://lbw-vae.default.svc.cluster.local:8000
         - name: VAE_SELECTOR
           value: app=lbw-vae
-        image: public.ecr.aws/neuron/torch-neuronx:2.14.0-neuronx-py314-sdk2.33.0-ubuntu26.04
+        image: public.ecr.aws/neuron/torch-neuronx:2.14.3.1-neuronx-py314-sdk2.34.0-ubuntu26.04
+        #image: public.ecr.aws/neuron/torch-neuronx:2.14.0-neuronx-py314-sdk2.33.1-ubuntu26.04 
         livenessProbe:
           failureThreshold: 10
           httpGet:
