@@ -7,6 +7,7 @@ TP4 x CP8 per-rank shapes, up 232 -> 173 us and down 216 -> 147 us, error vs fp3
 
 LINGBOT_MX_FP8: float8_e4m3fn (default) | float8_e5m2.
 """
+import inspect
 import os
 
 import nki
@@ -20,9 +21,16 @@ LNC = int(os.environ.get("NEURON_LOGICAL_NC_CONFIG", "2"))
 K_ALIGN = 512   # the quantize kernel needs K % 512 == 0; pad K with zeros
 
 
+# SDK 2.33 (nki 0.7): 4th arg is enable_scale_packing (always the wrapX layout). SDK 2.34 (nki 0.8): 4th arg is
+# quant_scheme, required, "wrapX" | "1x32"; it must match matmul_mxfp8's quant_scheme (default "wrapX").
+_QUANT_KW = ({"quant_scheme": "wrapX"}
+             if "quant_scheme" in inspect.signature(quantize_block_mxfp8_kernel).parameters
+             else {"enable_scale_packing": True})
+
+
 @nki.jit
 def _quant(w):
-    return quantize_block_mxfp8_kernel(w, FP8, LNC == 2, True)
+    return quantize_block_mxfp8_kernel(w, FP8, LNC == 2, **_QUANT_KW)
 
 
 # LINGBOT_MX_FAST_DMA=1: the activation's DMA gather-transpose uses the direct 4-D access pattern
