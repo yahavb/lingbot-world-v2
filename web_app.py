@@ -163,7 +163,9 @@ def vlm_answer(msg):
     reply = msg.get("content") or ""
     if "to=user" in reply:            # no reasoning parser: content holds both channels
         return reply.rsplit("to=user", 1)[-1].strip()
-    if not reply.strip() or (msg.get("reasoning_content") is None and "to=self" in reply):
+    # vLLM 0.32 returns the reasoning as "reasoning" (0.29: "reasoning_content")
+    reasoning = next((msg[k] for k in ("reasoning_content", "reasoning") if msg.get(k) is not None), None)
+    if not reply.strip() or (reasoning is None and "to=self" in reply):
         raise HTTPException(status_code=502,
                             detail=f"no final answer within {VLM_MAX_TOKENS} tokens; raise VLM_MAX_TOKENS")
     return reply.strip()
