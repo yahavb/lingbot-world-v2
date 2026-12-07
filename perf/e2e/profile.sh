@@ -49,7 +49,7 @@ python3 "$T/neuron_attribution.py" $F --names "${N#,}" --run-gap-s 5 --min-share
 cat "$P/attr.txt" | head -60
 echo "=== [prof 3] NEFF + NTFF pairs ==="
 ROLES='dit=model_fast|tensor_parallel|attention|kernels;vae=vae;t5=t5' CAPTURE_TIMEOUT=1800 \
-  bash "$T/neuron_pairs.sh" "$P/manifest.json" "/tmp/neff_cache:$NEURON_COMPILE_CACHE_URL" "$P/pairs" "$NPROC" \
+  bash "$T/neuron_pairs.sh" "$P/manifest.json" "${TORCH_NEURONX_NEFF_CACHE_DIR:-/tmp/neff_cache}:$NEURON_COMPILE_CACHE_URL" "$P/pairs" "$NPROC" \
   > "$P/pairs.log" 2>&1
 tail -30 "$P/pairs.log"
 PROF="$(command -v neuron-explorer || command -v neuron-profile)"

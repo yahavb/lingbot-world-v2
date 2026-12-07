@@ -1,0 +1,3 @@
+{"M": 1088, "K": 5120, "N": 1280, "R": 3, "per_call_quant_us": 184.2, "shared_quant_us": 224.3, "speedup": 0.821, "rel_per_call": 0.03771, "rel_shared": 0.03771}
+{"M": 544, "K": 5120, "N": 1280, "R": 3, "per_call_quant_us": 192.7, "shared_quant_us": 186.8, "speedup": 1.032, "rel_per_call": 0.03772, "rel_shared": 0.03772}
+{"M": 2720, "K": 5120, "N": 1280, "R": 3, "per_call_quant_us": 611.8, "shared_quant_us": 382.7, "speedup": 1.599, "rel_per_call": 0.03772, "rel_shared": 0.03772}

@@ -55,6 +55,34 @@ def prequantize_weight(w):
     return data, scales
 
 
+@nki.jit
+def _quant1(w):
+    return quantize_block_mxfp8_kernel(w, FP8, False, **_QUANT_KW)
+
+
+def prequantize_small(w):
+    """prequantize_weight for N < 512 rows at LNC2 (nkilib's LNC2 quantize split needs F >= 512): one program, the
+    same data / packed-scale layout (run_with_lnc2 only splits the rows over the two cores). Launched on the LNC2
+    grid (neuronx-cc refuses an LNC1 kernel in an LNC2 compile, NCC_EVRF066): both cores write the same values."""
+    scales, data = _quant1[LNC](w)
+    return data, scales
+
+
+# Shared activation quantize (MXFP8_VISION.md: fuse the activation quantize into its producer): quantize an
+# activation once (quant_act, traceable) and feed the (data, scales) to several matmuls (mm_qq) instead of every
+# matmul re-quantizing the same bf16 input (q / k / v all read the same norm1 output).
+quant_act = wrap_nki(_quant)
+
+
+@nki.jit
+def _mm_qq_k(x_data, x_scales, w_data, w_scales):
+    return matmul_mxfp8(x_data, w_data, lhs_scales=x_scales, rhs_scales=w_scales, float8_dtype=FP8,
+                        output_dtype=nl.bfloat16, run_with_lnc2=(LNC == 2), use_scale_packing=True)
+
+
+mm_qq = wrap_nki(_mm_qq_k)
+
+
 mm_eager = _mm_pq[LNC]       # x [M, K] bf16, (data, scales) -> [M, N] bf16
 mm = wrap_nki(_mm_pq)        # the same, traceable inside a fullgraph torch.compile region
 # LINGBOT_MX_NSHARD="KxN[,KxN]" (LNC2): these (K, N) take the default tiles with the two cores splitting N
@@ -118,8 +146,23 @@ _TUNED_LNC2_M2176 = {
 _TUNED_LNC2_M544 = {
     (5120, 5120): dict(tn=512, bm=4, bn=4, bk=10, lm=4, ln=4, sr=False, extra={}),
 }
+# LNC2 at M=2720 rows (720p TP4 x CP4: 10800 tokens / 4, pad 32; also O3 720p at CP4), perf/mx_tile_sweep.py
+# M=2720 FAST=1, trace cache off, best / default (perf/mxv/linear_bench.py, in-graph) / bf16 us:
+#   qkv3 261.7 / 521.8 / 816-869 | qkv 116.2 / 204.3 / 284-342 | ffn_up 260.1 / 660.1 / 736-787
+# (docs/perf/MXFP8_VISION.md; the default tiles left MX at 24-34% of its ceiling here). LINGBOT_MX_TUNED_M2720=1.
+_TUNED_LNC2_M2720 = {
+    (5120, 3840): dict(tn=1920, bm=8, bn=1, bk=10, lm=4, ln=1, sr=False, extra={}),
+    (5120, 1280): dict(tn=256, bm=8, bn=5, bk=10, lm=4, ln=5, sr=False, extra={}),
+    (5120, 3456): dict(tn=1728, bm=8, bn=1, bk=5, lm=8, ln=1, sr=False, extra={}),
+    # o: the default tiles (103.1 us in-graph) beat the M=1088 table's (112.5); ffn.2 keeps the M=1088 table (233.3 vs
+    # 280.2 default). None = default kernel.
+    (1536, 5120): None,
+}
 _TUNED_BY_M = {}
 if LNC == 2:
+    if os.environ.get("LINGBOT_MX_TUNED_M2720", "0") == "1":
+        _TUNED_BY_M[2720] = _TUNED_LNC2_M2720
+        _TUNED_BY_M[2656] = _TUNED_LNC2_M2720   # SIZE=720*1280 runs the 704x1280 grid: 10560 tokens / 4, pad 32
     _TUNED = _TUNED_LNC2
     if os.environ.get("LINGBOT_MX_TUNED_M2176", "0") == "1":
         _TUNED_BY_M[2176] = _TUNED_LNC2_M2176
@@ -173,6 +216,8 @@ def mm(x, w_data, w_scales):  # noqa: F811 -- tuned dispatch over the default ke
         tbl = _TUNED_BY_M[int(x.shape[0])]
         key = (int(w_data.shape[0]) * 4, int(w_data.shape[1]) // 4)
         if int(x.shape[0]) == 2176 and key in _M2176_DEFAULT:
+            return _mm_default(x, w_data, w_scales)
+        if key in tbl and tbl[key] is None:
             return _mm_default(x, w_data, w_scales)
         if key in tbl:
             mk = (int(x.shape[0]),) + key

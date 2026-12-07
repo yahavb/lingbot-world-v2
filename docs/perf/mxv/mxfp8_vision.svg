@@ -1,0 +1,102 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='1070' height='718' viewBox='0 0 1070 718' font-family='Helvetica, Arial, sans-serif'>
+<rect width='1070' height='718' fill='#ffffff'/>
+<text x='20' y='26' font-size='16' font-weight='bold' fill='#191919'>MXFP8 vs bf16 on trn3 (LNC2): speedup by layer type, and device memory saved</text>
+<text x='20' y='46' font-size='11' fill='#666666'>Per-layer rows: one logical core, in-graph; end-to-end rows: DiT generation, warm, accuracy gate passed. Same build, flags and chips per pair.</text>
+<line x1='250.0' y1='64' x2='250.0' y2='648' stroke='#e3e3e3' stroke-width='1'/>
+<text x='250.0' y='664' font-size='11' fill='#666666' text-anchor='middle'>0.5x</text>
+<line x1='367.54837174564733' y1='64' x2='367.54837174564733' y2='648' stroke='#666666' stroke-width='1.5' stroke-dasharray="4 3"/>
+<text x='367.54837174564733' y='664' font-size='11' fill='#666666' text-anchor='middle'>1x</text>
+<line x1='436.3097612376813' y1='64' x2='436.3097612376813' y2='648' stroke='#e3e3e3' stroke-width='1'/>
+<text x='436.3097612376813' y='664' font-size='11' fill='#666666' text-anchor='middle'>1.5x</text>
+<line x1='485.09674349129466' y1='64' x2='485.09674349129466' y2='648' stroke='#e3e3e3' stroke-width='1'/>
+<text x='485.09674349129466' y='664' font-size='11' fill='#666666' text-anchor='middle'>2x</text>
+<line x1='553.8581329833286' y1='64' x2='553.8581329833286' y2='648' stroke='#e3e3e3' stroke-width='1'/>
+<text x='553.8581329833286' y='664' font-size='11' fill='#666666' text-anchor='middle'>3x</text>
+<text x='415.0' y='682' font-size='12' fill='#191919' text-anchor='middle'>Speedup over bf16 (log scale; right of the dashed line = MX faster)</text>
+<text x='20' y='85' font-size='12' font-weight='bold' fill='#191919'>Linear (block Linears, per layer)</text>
+<text x='20' y='213' font-size='12' font-weight='bold' fill='#191919'>Attention (per layer, d = 128)</text>
+<text x='20' y='341' font-size='12' font-weight='bold' fill='#191919'>VAE convolution (best case, per layer)</text>
+<text x='20' y='425' font-size='12' font-weight='bold' fill='#191919'>VAE Linear (LTX transformer decoder, per layer)</text>
+<text x='20' y='509' font-size='12' font-weight='bold' fill='#191919'>End to end (DiT generation, gated)</text>
+<text x='242' y='107' font-size='11' fill='#191919' text-anchor='end'>LingBot 480, 4 chips</text>
+<path d='M367.54837174564733,96.0 H514.1227007137944 Q518.1227007137944,96.0 518.1227007137944,100.0 V106.0 Q518.1227007137944,110.0 514.1227007137944,110.0 H367.54837174564733 Z' fill='#257de0'/>
+<text x='524.1227007137944' y='107' font-size='11' fill='#191919' text-anchor='start'>2.43x</text>
+<text x='242' y='129' font-size='11' fill='#191919' text-anchor='end'>LingBot 480, 8 chips</text>
+<path d='M367.54837174564733,118.0 H504.79847556057496 Q508.79847556057496,118.0 508.79847556057496,122.0 V128.0 Q508.79847556057496,132.0 504.79847556057496,132.0 H367.54837174564733 Z' fill='#257de0'/>
+<text x='514.798475560575' y='129' font-size='11' fill='#191919' text-anchor='start'>2.30x</text>
+<text x='242' y='151' font-size='11' fill='#191919' text-anchor='end'>O3 720p, 8 chips</text>
+<path d='M367.54837174564733,140.0 H516.2035421942012 Q520.2035421942012,140.0 520.2035421942012,144.0 V150.0 Q520.2035421942012,154.0 516.2035421942012,154.0 H367.54837174564733 Z' fill='#f47230'/>
+<text x='526.2035421942012' y='151' font-size='11' fill='#191919' text-anchor='start'>2.46x</text>
+<text x='242' y='173' font-size='11' fill='#191919' text-anchor='end'>LTX 480, TP4</text>
+<path d='M367.54837174564733,162.0 H556.5094346104188 Q560.5094346104188,162.0 560.5094346104188,166.0 V172.0 Q560.5094346104188,176.0 556.5094346104188,176.0 H367.54837174564733 Z' fill='#00b894'/>
+<text x='566.5094346104188' y='173' font-size='11' fill='#191919' text-anchor='start'>3.12x</text>
+<text x='242' y='235' font-size='11' fill='#191919' text-anchor='end'>P.V, 1088 x 4352</text>
+<path d='M367.54837174564733,224.0 H411.9108570242179 Q415.9108570242179,224.0 415.9108570242179,228.0 V234.0 Q415.9108570242179,238.0 411.9108570242179,238.0 H367.54837174564733 Z' fill='#257de0'/>
+<text x='421.9108570242179' y='235' font-size='11' fill='#191919' text-anchor='start'>1.33x</text>
+<text x='242' y='257' font-size='11' fill='#191919' text-anchor='end'>P.V, 1088 x 17408</text>
+<path d='M367.54837174564733,246.0 H456.5023372183128 Q460.5023372183128,246.0 460.5023372183128,250.0 V256.0 Q460.5023372183128,260.0 456.5023372183128,260.0 H367.54837174564733 Z' fill='#257de0'/>
+<text x='466.5023372183128' y='257' font-size='11' fill='#191919' text-anchor='start'>1.73x</text>
+<text x='242' y='279' font-size='11' fill='#191919' text-anchor='end'>Q.K^T, 1088 x 4352</text>
+<path d='M367.54837174564733,268.0 H369.22750040708934 Q370.90662906853134,268.0 370.90662906853134,269.679128661442 V280.320871338558 Q370.90662906853134,282.0 369.22750040708934,282.0 H367.54837174564733 Z' fill='#257de0'/>
+<text x='376.90662906853134' y='279' font-size='11' fill='#191919' text-anchor='start'>1.02x</text>
+<text x='242' y='301' font-size='11' fill='#191919' text-anchor='end'>Q.K^T, 2656 x 10752</text>
+<path d='M367.54837174564733,290.0 H301.08258144494005 Q297.08258144494005,290.0 297.08258144494005,294.0 V300.0 Q297.08258144494005,304.0 301.08258144494005,304.0 H367.54837174564733 Z' fill='#257de0'/>
+<text x='291.08258144494005' y='301' font-size='11' fill='#191919' text-anchor='end'>0.66x</text>
+<text x='242' y='363' font-size='11' fill='#191919' text-anchor='end'>96 -&gt; 96 (stage 3)</text>
+<path d='M367.54837174564733,352.0 H325.00760051551254 Q321.00760051551254,352.0 321.00760051551254,356.0 V362.0 Q321.00760051551254,366.0 325.00760051551254,366.0 H367.54837174564733 Z' fill='#257de0'/>
+<text x='315.00760051551254' y='363' font-size='11' fill='#191919' text-anchor='end'>0.76x</text>
+<text x='242' y='385' font-size='11' fill='#191919' text-anchor='end'>192 -&gt; 192 (stage 2)</text>
+<path d='M367.54837174564733,374.0 H416.9360084757634 Q420.9360084757634,374.0 420.9360084757634,378.0 V384.0 Q420.9360084757634,388.0 416.9360084757634,388.0 H367.54837174564733 Z' fill='#257de0'/>
+<text x='426.9360084757634' y='385' font-size='11' fill='#191919' text-anchor='start'>1.37x</text>
+<text x='242' y='447' font-size='11' fill='#191919' text-anchor='end'>512 -&gt; 2048, M 13824 (34% of FLOP)</text>
+<path d='M367.54837174564733,436.0 H495.7113133229765 Q499.7113133229765,436.0 499.7113133229765,440.0 V446.0 Q499.7113133229765,450.0 495.7113133229765,450.0 H367.54837174564733 Z' fill='#00b894'/>
+<text x='505.7113133229765' y='447' font-size='11' fill='#191919' text-anchor='start'>2.18x</text>
+<text x='242' y='469' font-size='11' fill='#191919' text-anchor='end'>K &gt;= 512 Linears, FLOP-weighted</text>
+<path d='M367.54837174564733,458.0 H443.2546201181069 Q447.2546201181069,458.0 447.2546201181069,462.0 V468.0 Q447.2546201181069,472.0 443.2546201181069,472.0 H367.54837174564733 Z' fill='#00b894'/>
+<text x='453.2546201181069' y='469' font-size='11' fill='#191919' text-anchor='start'>1.60x</text>
+<text x='242' y='531' font-size='11' fill='#191919' text-anchor='end'>LingBot 480, 4 chips</text>
+<path d='M367.54837174564733,520.0 H385.76899000754645 Q389.76899000754645,520.0 389.76899000754645,524.0 V530.0 Q389.76899000754645,534.0 385.76899000754645,534.0 H367.54837174564733 Z' fill='#257de0'/>
+<text x='395.76899000754645' y='531' font-size='11' fill='#191919' text-anchor='start'>1.14x</text>
+<text x='242' y='553' font-size='11' fill='#191919' text-anchor='end'>LingBot 480, 8 chips</text>
+<path d='M367.54837174564733,542.0 H416.9360084757634 Q420.9360084757634,542.0 420.9360084757634,546.0 V552.0 Q420.9360084757634,556.0 416.9360084757634,556.0 H367.54837174564733 Z' fill='#257de0'/>
+<text x='426.9360084757634' y='553' font-size='11' fill='#191919' text-anchor='start'>1.37x</text>
+<text x='242' y='575' font-size='11' fill='#191919' text-anchor='end'>LingBot 720p, 8 chips (no gate)</text>
+<path d='M367.54837174564733,564.0 H378.16294157732915 Q382.16294157732915,564.0 382.16294157732915,568.0 V574.0 Q382.16294157732915,578.0 378.16294157732915,578.0 H367.54837174564733 Z' fill='#257de0'/>
+<text x='388.16294157732915' y='575' font-size='11' fill='#191919' text-anchor='start'>1.09x</text>
+<text x='242' y='597' font-size='11' fill='#191919' text-anchor='end'>O3 720p, 8 chips (recipe)</text>
+<path d='M367.54837174564733,586.0 H400.0283476109534 Q404.0283476109534,586.0 404.0283476109534,590.0 V596.0 Q404.0283476109534,600.0 400.0283476109534,600.0 H367.54837174564733 Z' fill='#f47230'/>
+<text x='410.0283476109534' y='597' font-size='11' fill='#191919' text-anchor='start'>1.24x</text>
+<text x='242' y='619' font-size='11' fill='#191919' text-anchor='end'>O3 720p, 8 chips (matmuls only)</text>
+<path d='M367.54837174564733,608.0 H365.83531900834134 Q364.12226627103536,608.0 364.12226627103536,609.713052737306 V620.286947262694 Q364.12226627103536,622.0 365.83531900834134,622.0 H367.54837174564733 Z' fill='#f47230'/>
+<text x='358.12226627103536' y='619' font-size='11' fill='#191919' text-anchor='end'>0.98x</text>
+<text x='242' y='641' font-size='11' fill='#191919' text-anchor='end'>LTX 512x768, 4 chips (DiT, no gate)</text>
+<path d='M367.54837174564733,630.0 H365.83531900834134 Q364.12226627103536,630.0 364.12226627103536,631.713052737306 V642.286947262694 Q364.12226627103536,644.0 365.83531900834134,644.0 H367.54837174564733 Z' fill='#00b894'/>
+<text x='358.12226627103536' y='641' font-size='11' fill='#191919' text-anchor='end'>0.98x</text>
+<text x='730' y='56' font-size='12' font-weight='bold' fill='#191919'>Device memory saved per rank (GiB)</text>
+<line x1='730.0' y1='64' x2='730.0' y2='210.8' stroke='#e3e3e3'/>
+<text x='730.0' y='226.8' font-size='11' fill='#666666' text-anchor='middle'>0</text>
+<line x1='787.5' y1='64' x2='787.5' y2='210.8' stroke='#e3e3e3'/>
+<text x='787.5' y='226.8' font-size='11' fill='#666666' text-anchor='middle'>2</text>
+<line x1='845.0' y1='64' x2='845.0' y2='210.8' stroke='#e3e3e3'/>
+<text x='845.0' y='226.8' font-size='11' fill='#666666' text-anchor='middle'>4</text>
+<line x1='902.5' y1='64' x2='902.5' y2='210.8' stroke='#e3e3e3'/>
+<text x='902.5' y='226.8' font-size='11' fill='#666666' text-anchor='middle'>6</text>
+<line x1='960.0' y1='64' x2='960.0' y2='210.8' stroke='#e3e3e3'/>
+<text x='960.0' y='226.8' font-size='11' fill='#666666' text-anchor='middle'>8</text>
+<text x='722' y='85.0' font-size='11' fill='#191919' text-anchor='end'>LingBot 480, 4 chips</text>
+<path d='M730,74.0 H932.7125000000001 Q936.7125000000001,74.0 936.7125000000001,78.0 V84.0 Q936.7125000000001,88.0 932.7125000000001,88.0 H730 Z' fill='#257de0'/>
+<text x='942.7125000000001' y='85.0' font-size='11' fill='#191919'>7.2 (-40%)</text>
+<text x='722' y='120.2' font-size='11' fill='#191919' text-anchor='end'>LingBot 480, 8 chips</text>
+<path d='M730,109.2 H902.525 Q906.525,109.2 906.525,113.2 V119.2 Q906.525,123.2 902.525,123.2 H730 Z' fill='#257de0'/>
+<text x='912.525' y='120.2' font-size='11' fill='#191919'>6.1 (-34%)</text>
+<text x='722' y='155.4' font-size='11' fill='#191919' text-anchor='end'>O3 720p, 8 chips</text>
+<text x='736' y='155.4' font-size='11' fill='#666666' font-style='italic'>pending</text>
+<text x='722' y='190.60000000000002' font-size='11' fill='#191919' text-anchor='end'>LTX 512x768, 4 chips</text>
+<text x='736' y='190.60000000000002' font-size='11' fill='#666666' font-style='italic'>pending</text>
+<rect x='730' y='260.8' width='12' height='12' rx='2' fill='#257de0'/>
+<text x='748' y='270.8' font-size='11' fill='#191919'>LingBot-World v2</text>
+<rect x='730' y='278.8' width='12' height='12' rx='2' fill='#f47230'/>
+<text x='748' y='288.8' font-size='11' fill='#191919'>Odyssey O3</text>
+<rect x='730' y='296.8' width='12' height='12' rx='2' fill='#00b894'/>
+<text x='748' y='306.8' font-size='11' fill='#191919'>LTX-2.5</text>
+</svg>

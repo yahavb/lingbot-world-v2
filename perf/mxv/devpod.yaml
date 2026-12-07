@@ -1,0 +1,45 @@
+# MXFP8 vision study (docs/perf/MXFP8_VISION.md): one dev pod, 8 trn3 devices (xl-lnc2), node .137.
+# Code: fork main cloned to /work/lingbot, local edits copied in with kubectl cp. Runs: kiro_mx4/e2e.sh,
+# perf/mxv/*.py via kubectl exec. Outputs persist on the node: /opt/lingbot-world-v2/mxv/.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: yahavb-mxv-lbw
+  namespace: default
+  labels: {app: yahavb-mxv, owner: yahavb}
+spec:
+  restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/hostname: ip-192-168-192-137.us-east-2.compute.internal
+  resourceClaims:
+    - name: neuroncores
+      resourceClaimTemplateName: xl-lnc2
+  containers:
+    - name: dev
+      image: public.ecr.aws/neuron/torch-neuronx:2.14.0-neuronx-py314-sdk2.33.0-ubuntu26.04
+      command: ["/bin/bash", "-c"]
+      args:
+        - |
+          set -e
+          mkdir -p /node-cache/mxv/out /node-cache/mxv/cache /work
+          ln -sfn /node-cache/mxv/out /work/out; ln -sfn /node-cache/mxv/cache /work/cache
+          git clone -b main https://github.com/yahavb/lingbot-world-v2.git /work/lingbot
+          cd /work/lingbot && echo "commit: $(git log --oneline -1)"
+          pip install -q -r requirements_neuron.txt huggingface_hub
+          python3 -c "import torchvision" 2>/dev/null || bash install_neuron.sh
+          touch /work/READY; echo READY
+          sleep infinity
+      resources:
+        claims: [{name: neuroncores}]
+        requests: {ephemeral-storage: 400Gi}
+        limits: {ephemeral-storage: 400Gi}
+      env:
+        - {name: PYTHONUNBUFFERED, value: "1"}
+      volumeMounts:
+        - {name: node-cache, mountPath: /node-cache}
+        - {name: dshm, mountPath: /dev/shm}
+  volumes:
+    - name: node-cache
+      hostPath: {path: /opt/lingbot-world-v2, type: DirectoryOrCreate}
+    - name: dshm
+      emptyDir: {medium: Memory, sizeLimit: 64Gi}

@@ -7,6 +7,8 @@ lhs_is_swizzled=False) is timed against x^T [K, M] passed with every lhs_orienta
 nkilib offers. Kill: no orientation faster than the current call by more than its self-noise.
 
   NEURON_LOGICAL_NC_CONFIG=1 python3 perf/mx_orient_bench.py
+  LNC2 (docs/perf/MXFP8_VISION.md): NEURON_LOGICAL_NC_CONFIG=2 M=1088 FAST=1 python3 perf/mx_orient_bench.py
+  (default tiles at LNC2; FAST=1 adds fast_dma_transpose to the current call, as LINGBOT_MX_FAST_DMA=1)
 """
 import inspect
 import os
@@ -26,6 +28,8 @@ FP8 = "float8_e4m3fn"
 M = int(os.environ.get("M", "544"))
 REPS = int(os.environ.get("REPS", "30"))
 DEV = torch.device("neuron:0")
+LNC = int(os.environ.get("NEURON_LOGICAL_NC_CONFIG", "1"))
+FAST = os.environ.get("FAST", "0") == "1"
 TUNED = {  # kernels/ffn_mx.py _TUNED (LNC1)
     "qkv": (5120, 1280, dict(tn=1280, bm=4, bn=1, bk=10, lm=4, ln=1, sr=False)),
     "ffn_up": (5120, 3456, dict(tn=512, bm=4, bn=4, bk=10, lm=4, ln=2, sr=True)),
@@ -38,22 +42,24 @@ print("[orient] matmul_mxfp8 doc on orientation:",
 
 @nki.jit
 def _quant(w):
-    return quantize_block_mxfp8_kernel(w, FP8, False, True)
+    return quantize_block_mxfp8_kernel(w, FP8, LNC == 2, True)
 
 
 def make(t, orient):
-    kw = dict(TILES_IN_BLOCK_M=t["bm"], TILES_IN_BLOCK_N=t["bn"], TILES_IN_BLOCK_K=t["bk"],
+    kw = {} if LNC == 2 else dict(TILES_IN_BLOCK_M=t["bm"], TILES_IN_BLOCK_N=t["bn"], TILES_IN_BLOCK_K=t["bk"],
               TILES_IN_LOAD_M=t["lm"], TILES_IN_LOAD_N=t["ln"],
               lhs_matmul_tile_shape_logical=(512, 128), rhs_matmul_tile_shape_logical=(512, t["tn"]),
               spill_reload=t["sr"])
+    if orient is None and FAST:
+        kw["fast_dma_transpose"] = True
     if orient is not None:
         kw["lhs_orientation"] = orient
 
     @nki.jit
     def k(lhs, d, s):
         return matmul_mxfp8(lhs, d, rhs_scales=s, float8_dtype=FP8, output_dtype=nl.bfloat16,
-                            run_with_lnc2=False, use_scale_packing=True, lhs_is_swizzled=False, **kw)
-    return k[1]
+                            run_with_lnc2=(LNC == 2), use_scale_packing=True, lhs_is_swizzled=False, **kw)
+    return k[LNC]
 
 
 def bench(fn, *a):
@@ -73,7 +79,7 @@ for name, (K, N, t) in TUNED.items():
     w = (torch.randn(N, K, generator=g) * 0.02).to(torch.bfloat16)
     ref = x.float() @ w.float().t()
     xd, xtd, wd = x.to(DEV), x.t().contiguous().to(DEV), w.to(DEV)
-    s, d = _quant[1](wd)
+    s, d = _quant[LNC](wd)
     torch.neuron.synchronize()
     base = make(t, None)
     for rep in (1, 2):
