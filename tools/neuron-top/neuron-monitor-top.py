@@ -2095,10 +2095,26 @@ class NeuronMonitorTop:
         self.groups_next_y = crt_y + 1
         self._build_ui_efa()
 
-    EFA_MAX_ROWS = 6
+    EFA_MAX_ROWS = 6  # a host (no resource claim): the busiest EFAs
+    EFA_MAX_CLAIMED_ROWS = 32  # a pod: every EFA of its claim (trn3: up to 16 per node)
     # 'Neuron devices': the Neuron devices on the same PCIe switch as the EFA
     # '*' before an EFA name: in this pod's resource claim
     EFA_COLUMNS = ('EFA (* claimed)', 'Neuron devices', 'Link', 'TX', 'RX', 'Link used', 'Retrans/s', 'Processes')
+
+    def _label_nd_efas(self, model_list_widget):
+        """ Name each Neuron device's EFAs (same PCIe switch) on its Memory Usage Details row, '*' = claimed. """
+        efa_by_nd = {}
+        for name, dev in self.efa.devices.items():
+            for nd in self.efa.neuron_by_switch.get(dev['switch'], []):
+                efa_by_nd.setdefault(nd, []).append(('*' if dev['claimed'] else '') + name)
+        for item in model_list_widget.children:
+            if item.item_type == ModelMemoryUsageListWidget.ITEM_TYPE_ND and item.identifier in efa_by_nd:
+                item.text += '   EFA ' + ', '.join(sorted(efa_by_nd[item.identifier], key=lambda n: n.lstrip('*')))
+
+    def _efa_rows(self, n_claimed):
+        if n_claimed:
+            return min(self.EFA_MAX_CLAIMED_ROWS, n_claimed)
+        return min(self.EFA_MAX_ROWS, len(self.efa.devices))
 
     def _build_ui_efa(self):
         """ EFA usage: one summary line, a header, and a fixed number of rows (busiest first). """
@@ -2112,7 +2128,7 @@ class NeuronMonitorTop:
         crt_y += 2
         # in a pod, one row per EFA of its resource claim; with no claim (a host), the busiest EFA_MAX_ROWS
         n_claimed = sum(1 for d in self.efa.devices.values() if d['claimed'])
-        for idx in range(min(self.EFA_MAX_ROWS, n_claimed or len(self.efa.devices))):
+        for idx in range(self._efa_rows(n_claimed)):
             self._set_label('efa_row_%d' % (idx, ), crt_y, (2, 0), ('', ), (LabelWidget.ALIGN_LEFT, ),
                             (curses.COLOR_WHITE, ), curses.COLOR_BLACK)
             crt_y += 1
@@ -2145,7 +2161,7 @@ class NeuronMonitorTop:
                                                -busy(n), n))
         if claimed:
             order = [n for n in order if devices[n]['claimed']]
-        shown = min(self.EFA_MAX_ROWS, len(order))
+        shown = min(self._efa_rows(len(claimed)), len(order))
         for idx in range(shown):
             name = order[idx]
             dev, r = devices[name], rows.get(name, {})
@@ -2198,6 +2214,7 @@ class NeuronMonitorTop:
             model_list_widget = ModelMemoryUsageListWidget(self.screen, crt_y, 2, self.neuron_device_indices,
                                                            self.neuroncore_count)
             model_list_widget.set_selection_changed_handler(self)
+            self._label_nd_efas(model_list_widget)
             widget_group[key_name] = model_list_widget
             self._register_key_listener(model_list_widget)
         else:
