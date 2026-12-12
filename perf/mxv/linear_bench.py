@@ -88,18 +88,27 @@ def run(name, M, K, N):
     bf_us, bf_hi, ybf = bench(f_bf, xd, *wd)
 
     kp = -(-K // ffn_mx.K_ALIGN) * ffn_mx.K_ALIGN
-    xp = torch.nn.functional.pad(xd, (0, kp - K)) if kp != K else xd
-    q = [ffn_mx.prequantize_weight(torch.nn.functional.pad(w, (0, kp - K)) if kp != K else w) for w in wd]
-    flat = [t for d_s in q for t in d_s]
-    f_mx = torch.compile(lambda a, *t: tuple(ffn_mx.mm(a, t[2 * i], t[2 * i + 1]) for i in range(R)),
-                         backend="neuron", fullgraph=True, dynamic=False)
-    mx_us, mx_hi, ymx = bench(f_mx, xp, *flat)
+    mx_err = None
+    try:   # MX=0 (or a platform without MXFP8, e.g. trn2) -> the bf16 row alone, MX fields null
+        if os.environ.get("MX", "1") != "1":
+            raise RuntimeError("MX=0")
+        xp = torch.nn.functional.pad(xd, (0, kp - K)) if kp != K else xd
+        q = [ffn_mx.prequantize_weight(torch.nn.functional.pad(w, (0, kp - K)) if kp != K else w) for w in wd]
+        flat = [t for d_s in q for t in d_s]
+        f_mx = torch.compile(lambda a, *t: tuple(ffn_mx.mm(a, t[2 * i], t[2 * i + 1]) for i in range(R)),
+                             backend="neuron", fullgraph=True, dynamic=False)
+        mx_us, mx_hi, ymx = bench(f_mx, xp, *flat)
+    except Exception as e:  # noqa: BLE001
+        mx_err = f"{type(e).__name__}: {str(e)[:200]}"
+        mx_us = mx_hi = float("nan"); ymx = None
     row = dict(name=name, M=M, K=K, N=N, Kpad=kp, lnc=LNC, bf16_us=round(bf_us, 1), bf16_us_max=round(bf_hi, 1),
                mx_us=round(mx_us, 1), mx_us_max=round(mx_hi, 1), speedup=round(bf_us / mx_us, 3),
                bf16_pct_peak=round(100 * fl / bf_us / 1e6 / PEAK_BF16, 1),
                mx_pct_peak=round(100 * fl / mx_us / 1e6 / PEAK_MX, 1),
                mx_pct_bf16_peak=round(100 * fl / mx_us / 1e6 / PEAK_BF16, 1),
-               bf16_rel=round(max(rel(y, r) for y, r in zip(ybf, refs)), 5), mx_rel=round(max(rel(y, r) for y, r in zip(ymx, refs)), 5),
+               bf16_rel=round(max(rel(y, r) for y, r in zip(ybf, refs)), 5),
+               mx_rel=None if ymx is None else round(max(rel(y, r) for y, r in zip(ymx, refs)), 5), mx_err=mx_err,
+               cc_flags=os.environ.get("NEURON_CC_FLAGS", ""),
                fast_dma=os.environ.get("LINGBOT_MX_FAST_DMA", "0"), tuned=os.environ.get("LINGBOT_MX_TUNED", "0"),
                nshard=os.environ.get("LINGBOT_MX_NSHARD", ""))
     print("[lin] " + json.dumps(row), flush=True)

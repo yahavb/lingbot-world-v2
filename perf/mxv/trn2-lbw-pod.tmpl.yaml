@@ -1,0 +1,65 @@
+# LingBot-World v2 end to end on trn2, one config per pod (docs/perf/MXFP8_TRN2.md).
+# The 16.89 fps trn3 config (kiro_mx4/RESULTS.md, the F4 flag set in perf/mxv/lbw_ladder.sh), bf16 or MX.
+# Render: perf/mxv/trn2_lbw_pods.sh (fills __CFG__ bf16|mx_lin, __TAG__, __LAYOUT__ c4|c8, __NODE__, __CLAIM__, __CCX__ extra cc flags).
+# Result line: RESULT ... in the pod log and /opt/lingbot-world-v2/mxv/out/e2e/results.txt on the node.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: yahavb-trn2-lbw-__LAYOUT__-__TAGDNS__
+  namespace: default
+  labels: {app: yahavb-mxv, owner: yahavb}
+spec:
+  restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/hostname: __NODE__
+  resourceClaims:
+    - name: neuroncores
+      resourceClaimTemplateName: __CLAIM__
+  containers:
+    - name: run
+      image: public.ecr.aws/neuron/torch-neuronx:2.14.3.1-neuronx-py314-sdk2.34.0-ubuntu26.04
+      command: ["/bin/bash", "-c"]
+      args:
+        - |
+          set -e
+          C=/node-cache/mxv/cache-__LAYOUT__-__TAG__
+          mkdir -p /node-cache/mxv/out "$C" /work
+          ln -sfn /node-cache/mxv/out /work/out; ln -sfn "$C" /work/cache
+          git clone -b mxfp8-vision https://github.com/yahavb/lingbot-world-v2.git /work/lingbot
+          cd /work/lingbot && echo "commit: $(git log --oneline -1)"
+          pip install -q -r requirements_neuron.txt huggingface_hub
+          python3 -c "import torchvision" 2>/dev/null || bash install_neuron.sh
+          CKPT=/node-cache/lingbot-world-v2-14b-causal-fast
+          flock /node-cache/ckpt.lock bash -c '
+            [ -f "$1/.complete" ] && { echo "ckpt: on node cache"; exit 0; }
+            hf download robbyant/lingbot-world-v2-14b-causal-fast --local-dir "$1"
+            [ -f "$1/transformers/config.json" ] || cp "$1/config.json" "$1/transformers/config.json"
+            python3 scripts/inference/convert_dit_to_pth.py --ckpt_dir "$1"
+            rm -f "$1"/transformers/*.safetensors
+            touch "$1/.complete"' _ "$CKPT"
+          set +e
+          neuron-ls | head -3
+          LAYOUT=__LAYOUT__ bash perf/mxv/lbw_ladder.sh trn2__TAGSUF__ __CFG__
+          d=/work/out/e2e/trn2__TAGSUF_____LAYOUT_____CFG__
+          echo "=== errors"; grep -m8 -ahE "Traceback|Error|error:|NRT_|OOM|Unsupported" "$d/gen.log" "$d/dec1.log" 2>/dev/null | cut -c1-300
+          echo "=== gen.log tail"; tail -25 "$d/gen.log" | cut -c1-300
+          echo DONE
+          sleep infinity
+      resources:
+        claims: [{name: neuroncores}]
+        requests: {ephemeral-storage: 200Gi}
+        limits: {ephemeral-storage: 200Gi}
+      env:
+        - {name: PYTHONUNBUFFERED, value: "1"}
+        - {name: LINGBOT_CC_EXTRA, value: "__CCX__"}
+        - {name: HF_HOME, value: /node-cache/hf-cache}
+        - name: HF_TOKEN
+          valueFrom: {secretKeyRef: {name: hf-token, key: HF_TOKEN}}
+      volumeMounts:
+        - {name: node-cache, mountPath: /node-cache}
+        - {name: dshm, mountPath: /dev/shm}
+  volumes:
+    - name: node-cache
+      hostPath: {path: /opt/lingbot-world-v2, type: DirectoryOrCreate}
+    - name: dshm
+      emptyDir: {medium: Memory, sizeLimit: 64Gi}

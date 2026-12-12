@@ -1,0 +1,49 @@
+# MXFP8 on trn2 (docs/perf/MXFP8_TRN2.md): one dev pod, 8 trn2 devices (xl-lnc2), cluster KEEP-ray (ap-southeast-4).
+# Pinned to a node with no kimi pods. Code: fork branch mxfp8-vision cloned to /work/lingbot.
+# Runs: perf/mxv/*.py and kiro_mx4/e2e.sh via kubectl exec. Outputs persist on the node: /opt/lingbot-world-v2/mxv/.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: yahavb-mxv-trn2
+  namespace: default
+  labels: {app: yahavb-mxv, owner: yahavb}
+spec:
+  restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/hostname: ip-192-168-118-209.ap-southeast-4.compute.internal
+  resourceClaims:
+    - name: neuroncores
+      resourceClaimTemplateName: xl-lnc2
+  containers:
+    - name: dev
+      image: public.ecr.aws/neuron/torch-neuronx:2.14.3.1-neuronx-py314-sdk2.34.0-ubuntu26.04
+      command: ["/bin/bash", "-c"]
+      args:
+        - |
+          set -e
+          mkdir -p /node-cache/mxv/out /node-cache/mxv/cache /work
+          ln -sfn /node-cache/mxv/out /work/out; ln -sfn /node-cache/mxv/cache /work/cache
+          git clone -b mxfp8-vision https://github.com/yahavb/lingbot-world-v2.git /work/lingbot
+          cd /work/lingbot && echo "commit: $(git log --oneline -1)"
+          pip list 2>/dev/null | grep -iE "^(torch|torch-neuronx|neuronx-cc|nki) " || true
+          pip install -q -r requirements_neuron.txt huggingface_hub
+          python3 -c "import torchvision" 2>/dev/null || bash install_neuron.sh
+          touch /work/READY; echo READY
+          sleep infinity
+      resources:
+        claims: [{name: neuroncores}]
+        requests: {ephemeral-storage: 300Gi}
+        limits: {ephemeral-storage: 300Gi}
+      env:
+        - {name: PYTHONUNBUFFERED, value: "1"}
+        - {name: HF_HOME, value: /node-cache/hf-cache}
+        - name: HF_TOKEN
+          valueFrom: {secretKeyRef: {name: hf-token, key: HF_TOKEN}}
+      volumeMounts:
+        - {name: node-cache, mountPath: /node-cache}
+        - {name: dshm, mountPath: /dev/shm}
+  volumes:
+    - name: node-cache
+      hostPath: {path: /opt/lingbot-world-v2, type: DirectoryOrCreate}
+    - name: dshm
+      emptyDir: {medium: Memory, sizeLimit: 64Gi}
