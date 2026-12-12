@@ -25,7 +25,7 @@ def make(nq, fp8):
     def k(v, pt):
         # v: [KT*128, 128] (keys x d), pt: [KT*128, nq] (keys x queries) in HBM
         out = nl.ndarray((128, nq), dtype=nl.float32, buffer=nl.shared_hbm)
-        dt = nl.float8_e4m3fn if fp8 else nl.bfloat16
+        dt = getattr(nl, os.environ.get("FP8_NL", "float8_e4m3fn")) if fp8 else nl.bfloat16   # trn2: FP8_NL=float8_e4m3
         if fp8:
             v_sb = nl.ndarray((128, KT // 2, 2, 128), dtype=dt, buffer=nl.sbuf)
             p_sb = nl.ndarray((128, KT // 2, 2, nq), dtype=dt, buffer=nl.sbuf)
@@ -72,7 +72,7 @@ for name, nq, fp8 in (("bf16_128", 128, False), ("bf16_512", 512, False), ("fp8d
                       ("fp8dr_512", 512, True)):
     dt = torch.float8_e4m3fn if fp8 else torch.bfloat16
     # pt sliced to nq columns so every variant has its own input shapes (the eager NKI cache keys on them)
-    vd, pd = v.to(dt).to(DEV), pt[:, :nq].contiguous().to(dt).to(DEV)
+    vd, pd = v.clamp(-240, 240).to(dt).to(DEV), pt[:, :nq].contiguous().to(dt).to(DEV)
     try:
         us, y = bench(make(nq, fp8), vd, pd)
         r = ref[:, :nq]

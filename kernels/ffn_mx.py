@@ -233,3 +233,25 @@ def mm(x, w_data, w_scales):  # noqa: F811 -- tuned dispatch over the default ke
                 _TUNED_MM[key] = _tuned_kernel(key)
             return _TUNED_MM[key](x, w_data, w_scales)
     return _mm_default(x, w_data, w_scales)
+
+
+# LINGBOT_MX_BACKEND=fp8 (trn2, NeuronCore-v3, no MXFP8): every MX Linear runs the scaled FP8 double_row kernel
+# instead (kernels/fp8_mm.py: e4m3, per-row activation and per-column weight scales, quantize inside the kernel).
+# Same call sites and buffers (_mxq_data = wq [Kp, N] fp8, _mxq_scales = column scales [128, N] fp32).
+# Needs UNSAFE_FP8FNCAST=1 and NEURON_CC_FLAGS+=" --experimental-unsafe-fp8e4m3fn-as-fp8e4m3" (docs/perf/MXFP8_TRN2.md).
+if os.environ.get("LINGBOT_MX_BACKEND", "mx") == "fp8":
+    from kernels import fp8_mm as _f8
+    K_ALIGN = _f8.K_ALIGN
+    FP8 = "fp8_e4m3 double_row (trn2)"
+    _TUNED_ON = False
+
+    def prequantize_weight(w):  # noqa: F811
+        return _f8.prequantize_weight(w)
+
+    _F8_MM = {"v2": _f8.mm2, "v4": _f8.mm4}[os.environ.get("LINGBOT_FP8_KERNEL", "v2")]   # v2 N split, v4 M split
+
+    def mm(x, w_data, w_scales):  # noqa: F811
+        return _F8_MM(x, w_data, w_scales)
+
+    def mm_eager(x, w_data, w_scales):  # noqa: F811
+        return _F8_MM(x, w_data, w_scales)

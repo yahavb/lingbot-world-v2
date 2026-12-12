@@ -2,7 +2,7 @@
 # lbw_ladder.sh <tag> <cfg>...: the MX scope ladder end to end (docs/perf/MXFP8_VISION.md), one config after the other
 # on the same pod and devices (kiro_mx4/e2e.sh: GEN = last of BENCH_RUNS warm passes, VAE = faster of 2 decodes),
 # each with the gate dumps (GATE=1 -> perf/e2e/gate.sh vs the CPU fp32 rollout) unless NOGATE=1.
-# cfg: bf16 | mx_ffn | mx_lin (all block Linears) ; layout from LAYOUT=c4 (TP4 x CP4, 16 ranks) | c8 (TP4 x CP8, 32 ranks)
+# cfg: bf16 | mx_ffn | mx_lin (all block Linears) | fp8_lin (trn2: all block Linears in scaled FP8) ; layout from LAYOUT=c4 (TP4 x CP4, 16 ranks) | c8 (TP4 x CP8, 32 ranks)
 # Both designs get the same flags: F4 = the 4-chip validated set (kiro_mx4/RESULTS.md rows 2-5), MX flags are no-ops
 # when the Linears are bf16. Extra K=V overrides: EXTRA="K=V ...".
 set -uo pipefail
@@ -20,6 +20,9 @@ for cfg in "$@"; do
     bf16)   MX="LINGBOT_FFN_MX=0 LINGBOT_LIN_MX=0" ;;
     mx_ffn) MX="LINGBOT_FFN_MX=1 LINGBOT_LIN_MX=0" ;;
     mx_lin) MX="LINGBOT_FFN_MX=1 LINGBOT_LIN_MX=1" ;;
+    # trn2: the MX call sites on the scaled FP8 double_row kernel (kernels/fp8_mm.py, docs/perf/MXFP8_TRN2.md); the
+    # cc flag comes from LINGBOT_CC_EXTRA=--experimental-unsafe-fp8e4m3fn-as-fp8e4m3 (kiro_mx4/common.sh)
+    fp8_lin) MX="LINGBOT_FFN_MX=1 LINGBOT_LIN_MX=1 LINGBOT_MX_BACKEND=fp8 UNSAFE_FP8FNCAST=1" ;;
     *) echo "unknown cfg $cfg"; continue ;;
   esac
   name="${tag}_${LAYOUT:-c4}_${cfg}"

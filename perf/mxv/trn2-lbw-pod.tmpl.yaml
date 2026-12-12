@@ -52,6 +52,7 @@ spec:
       env:
         - {name: PYTHONUNBUFFERED, value: "1"}
         - {name: LINGBOT_CC_EXTRA, value: "__CCX__"}
+        - {name: EXTRA, value: "__EXTRA__"}
         - {name: HF_HOME, value: /node-cache/hf-cache}
         - name: HF_TOKEN
           valueFrom: {secretKeyRef: {name: hf-token, key: HF_TOKEN}}
