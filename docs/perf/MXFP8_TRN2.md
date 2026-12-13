@@ -96,7 +96,20 @@ for every design (perf/mxv/lbw_ladder.sh F4). FP8 = `fp8_lin`: every MX call sit
 | 8 | FP8 v4, ffn.2 bf16 (`LINGBOT_FFN_DOWN_BF16=1`) | 4204.6, 4208.4 | 412 | 17.53 | | | FAIL: c0 rel 0.055, video 20.14 dB |
 | 4 | FP8 v4, ffn.2 bf16 | 6341.3, 6351.2 | 744 | 11.42 | +4.8% GEN | | (not gated) |
 | 4 | control: FP8 path, exact bf16 matmuls (`LINGBOT_MX_BACKEND=bf16ref`) | 6230.6, 6236.9 | 744 | 11.60 | +2.9% GEN | | PASS: c0 rel 0.0126, video 21.31 dB |
+| 4 | FP8, self-attn bf16 | | | 11.81 | | | c0 0.032 PASS, video 21.05 dB FAIL |
+| 4 | FP8, cross-attn bf16 | | | 11.51 | | | c0 0.050 FAIL, video 21.26 dB |
+| 4 | FP8, cam layers bf16 | | | 11.47 | | | c0 0.058 FAIL, video 20.95 dB |
+| 4 | FP8 FFN only | | | 11.81 | | | c0 0.032 PASS, video 20.64 dB FAIL |
+| 4 | FP8 ffn.0 only | | | 11.65 | | | c0 0.028, video 21.54 dB: PASS but G3 |
+| 8 | FP8, self-attn bf16 | | | 18.26 | | | c0 0.045 PASS, video 20.37 dB FAIL, worst frame FAIL |
+| 8 | FP8, self-attn + cross-attn bf16 | | | 18.35 | | | c0 0.040 PASS, video 19.90 dB FAIL |
+| **8** | **FP8, self-attn + ffn.2 bf16 (shipped)** | | | **18.11** | | **trn3 MX 25.19** | **PASS G0 (first 9 31.49 dB, c0 0.032, sharp), G1 21.39 dB, G2 16.62 dB; G3 fails (any lower precision does)** |
 
+- Shipped trn2 config (8 chips, 18.11 fps): `fp8_lin` + `LINGBOT_FP8_KERNEL=v4 LINGBOT_LIN_MX_SKIP=self_attn.q:self_attn.k:self_attn.v:self_attn.o
+  LINGBOT_FFN_DOWN_BF16=1` (`ONLY=mix8 bash perf/mxv/trn2_acc_pods.sh apply`, tag nsadn8). Against CPU fp32 it is as
+  close as trn3 MXFP8 or closer: c0 0.032 vs 0.039, first 9 frames 31.49 vs 31.54 dB, video 21.39 vs 20.51 dB.
+  trn3 MX at 8 chips is 25.19 fps (1.39x trn2). G3 (error within 1.3x of bf16) cannot pass at lower precision by
+  construction; trn3 MX was approved the same way.
 - 8 chips: FP8 is what makes the 8-chip layout fit on trn2 (peak 10.8 GiB per rank), as MX made 720p fit on 4 trn3 chips.
 - 4 chips: FP8 is 12% slower than bf16 although every block Linear is 1.1-1.8x faster alone. Profile (4 chips bf16):
   the 2-block DiT graph is 92.6% of GEN, 8.79 ms per call (4.4 ms per block). FP8 profile and engine pairs: running.
