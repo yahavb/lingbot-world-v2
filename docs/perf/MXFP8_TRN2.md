@@ -125,3 +125,27 @@ for every design (perf/mxv/lbw_ladder.sh F4). FP8 = `fp8_lin`: every MX call sit
   simulation is calibrated. The OCP floor-scale MX rule (clips at 448) is 0.072.
 - Device disagrees with the simulation on ffn.2: bf16 ffn.2 leaves c0 at 0.055. Device attribution per Linear group
   (4 chips, `ONLY=attr bash perf/mxv/trn2_acc_pods.sh apply`): running.
+
+### Ceiling at 4 chips, why it is not reached, plan (loop step 5)
+
+Main DiT graph = 2 blocks per call, 92.6% of GEN (perf/e2e/profile.sh attribution on ranks 0-15, summary-json of the
+captured NEFF+NTFF pair; the pairs step hung in neuron_pairs.sh, the same view by hand takes < 2 min):
+
+| per 2-block call | time | Tensor | Vector | Scalar | DMA | FLOPs (adjusted) |
+|---|---|---|---|---|---|---|
+| bf16 | 8.46 ms | 72% | 51% | 44% | 82% | 593 G |
+| FP8 v4 (all Linears) | 9.01 ms | 60% | 57% | 57% | 80% | 416 G (FP8 counted half) |
+
+- Ceiling (one LNC2 core: 166.8 TF/s bf16, 324.8 FP8): bf16 593 GF -> 3.55 ms; FP8 = Linears 356 GF at FP8 + attention
+  237 GF at bf16 -> 1.10 + 1.42 = 2.52 ms. bf16 runs at 42% of its ceiling, FP8 at 28% of its own.
+- Why FP8 is not faster here: it takes 0.7 ms of Tensor time off the call (6.13 -> 5.40 ms) and adds ~0.8 ms Vector +
+  1.4 ms Scalar (the in-kernel activation quantize: abs, row max, reciprocal, scale, transpose copies). An NKI kernel
+  is opaque to the scheduler: that work cannot overlap the neighbours' PE work, so it lands on the critical path.
+  The block is DMA-bound-ish in both (80-82% active), which FP8 does not change (weights are a small part of it).
+- Plan, in order of expected gain:
+  1. Quantize each activation once and reuse it: self-attn q/k/v share x (LINGBOT_MX_QKV_FUSED path, one kernel),
+     cam layers share their input -> removes 2/3 of the attention-side quantize.
+  2. Fuse the activation quantize into the kernel that produces it (glue LayerNorm/modulation kernel for q/k/v/ffn.0,
+     ffn.0's epilogue for ffn.2: rows are whole in SBUF under v4's M split) -> the matmul kernel takes fp8 + row scales.
+  3. Kernel itself (55-61% of FP8 peak at these shapes): overlap phase A (quantize) of group i+1 with phase B (matmuls)
+     of group i; Vector/Scalar split of the epilogue.
