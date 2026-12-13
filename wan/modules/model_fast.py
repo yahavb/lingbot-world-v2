@@ -1268,6 +1268,10 @@ _FFN_FMAJ = os.environ.get("LINGBOT_FFN_FMAJ", "0") == "1"
 # forward becomes x -> matmul_mxfp8(x, W_mx) + b; the bf16 weights are freed at load.
 _LIN_MX = os.environ.get("LINGBOT_LIN_MX", "0") == "1"
 _FFN_MX = os.environ.get("LINGBOT_FFN_MX", "0") == "1" or _LIN_MX
+# LINGBOT_FFN_DOWN_BF16=1 (with LINGBOT_FFN_MX): the FFN down projection (ffn.2) stays a bf16 matmul, K zero-padded
+# like the MX path's. trn2 FP8 (perf/mxv/fp8_layer_err.py, CPU fp32 on the chunk-0 inputs): every Linear in FP8 gives
+# c0s0 rel 0.045, everything but ffn.2 0.034 -- the GELU output is the operand one scale per row fits worst.
+_FFN_DOWN_BF16 = os.environ.get("LINGBOT_FFN_DOWN_BF16", "0") == "1"
 # LINGBOT_LIN_MX_SKIP="self_attn.o,cross_attn.o": these Linears stay bf16 under LINGBOT_LIN_MX.
 _MX_QKV_FUSED = os.environ.get("LINGBOT_MX_QKV_FUSED", "0") == "1"
 # LINGBOT_MX_RP_POST=1|fp32: the three sequence-parallel row-parallel MX Linears (self_attn.o, cross_attn.o, ffn.2)
@@ -1540,6 +1544,10 @@ def _prequantize_ffn_mx(blocks):
                 kp = -(-w.shape[1] // ffn_mx.K_ALIGN) * ffn_mx.K_ALIGN
                 if kp != w.shape[1]:
                     w = torch_F.pad(w, (0, kp - w.shape[1]))
+                if lin is ffn[2] and _FFN_DOWN_BF16:
+                    lin.register_buffer("_bf16_wpad", w.contiguous(), persistent=False)
+                    lin._mxq_k = kp
+                    continue
                 if lin is ffn[0] and _FFN_UP_PAD:
                     # LINGBOT_FFN_UP_PAD: zero output rows up to the down projection's padded K, so ffn.0 writes
                     # [M, 3584] (GELU(0 + 0) = 0 in the pad) and nothing pads between the matmuls
@@ -1573,7 +1581,7 @@ def _prequantize_ffn_mx(blocks):
                 raise RuntimeError(f"LINGBOT_FFN_MX self-check failed: compiled vs eager {dd}, rel {rel}")
         # Free the bf16 copies (weight, and LINGBOT_WT_PRE's transposed _wt): only the MXFP8 data
         # and scales serve the FFN from here on. The empty weight keeps .dtype for the callers.
-        for lin in (ffn[0], ffn[2]):
+        for lin in ((ffn[0],) if _FFN_DOWN_BF16 else (ffn[0], ffn[2])):
             lin.weight = nn.Parameter(torch.empty(0, dtype=lin.weight.dtype, device=lin.weight.device),
                                       requires_grad=False)
             if getattr(lin, "_wt", None) is not None:
@@ -1599,7 +1607,10 @@ def _ffn_mx(ffn, hf, mesh="tp"):
         u = ffn[1](u)
         if ffn[2]._mxq_k != u.shape[1]:
             u = torch_F.pad(u, (0, ffn[2]._mxq_k - u.shape[1]))
-    y = ffn_mx.mm(u.contiguous(), ffn[2]._mxq_data, ffn[2]._mxq_scales)
+    if _FFN_DOWN_BF16:
+        y = torch.matmul(u.to(torch.bfloat16), ffn[2]._bf16_wpad.t())
+    else:
+        y = ffn_mx.mm(u.contiguous(), ffn[2]._mxq_data, ffn[2]._mxq_scales)
     if getattr(ffn[2], "_bias_full", None) is not None:
         # LINGBOT_MX_RP_POST: no bias in the partial sums; reduce-scatter here, full bias on this rank's shard
         if _MX_RP_POST == "fp32":
