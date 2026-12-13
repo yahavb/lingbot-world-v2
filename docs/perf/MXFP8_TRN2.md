@@ -162,3 +162,6 @@ captured NEFF+NTFF pair; the pairs step hung in neuron_pairs.sh, the same view b
      ffn.0's epilogue for ffn.2: rows are whole in SBUF under v4's M split) -> the matmul kernel takes fp8 + row scales.
   3. Kernel itself (55-61% of FP8 peak at these shapes): overlap phase A (quantize) of group i+1 with phase B (matmuls)
      of group i; Vector/Scalar split of the epilogue.
+- Shipped 8-chip config, same profile: main DiT graph 5.78 ms per 2-block call (91.5% of GEN), Tensor 61%, Vector
+  49%, Scalar 44%, DMA 81%, 290 G adjusted FLOPs -> bf16-equivalent ceiling 1.74 ms, 30% of it. Same causes and plan
+  as at 4 chips (quantize work on the critical path, DMA-bound-ish block).
