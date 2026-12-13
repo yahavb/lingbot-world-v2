@@ -93,6 +93,9 @@ for every design (perf/mxv/lbw_ladder.sh F4). FP8 = `fp8_lin`: every MX call sit
 | 8 | FP8 v4 | 4149.5, 4154.9 | 413 | 17.73 | (bf16 does not fit) | | FAIL: c0 rel 0.054, video 20.64 dB |
 | 8 | FP8 v4, 3 trn3 skip layers bf16 | 4140.4, 4171.7 | 412 | 17.67 | | | FAIL: c0 rel 0.050, video 20.25 dB |
 | 8 | FP8 v4, FFN only | 4443.0, 4429.4 | 413 | 16.73 | | | FAIL: c0 rel 0.044 (passes G0), video 19.69 dB |
+| 8 | FP8 v4, ffn.2 bf16 (`LINGBOT_FFN_DOWN_BF16=1`) | 4204.6, 4208.4 | 412 | 17.53 | | | FAIL: c0 rel 0.055, video 20.14 dB |
+| 4 | FP8 v4, ffn.2 bf16 | 6341.3, 6351.2 | 744 | 11.42 | +4.8% GEN | | (not gated) |
+| 4 | control: FP8 path, exact bf16 matmuls (`LINGBOT_MX_BACKEND=bf16ref`) | 6230.6, 6236.9 | 744 | 11.60 | +2.9% GEN | | PASS: c0 rel 0.0126, video 21.31 dB |
 
 - 8 chips: FP8 is what makes the 8-chip layout fit on trn2 (peak 10.8 GiB per rank), as MX made 720p fit on 4 trn3 chips.
 - 4 chips: FP8 is 12% slower than bf16 although every block Linear is 1.1-1.8x faster alone. Profile (4 chips bf16):
@@ -106,3 +109,19 @@ for every design (perf/mxv/lbw_ladder.sh F4). FP8 = `fp8_lin`: every MX call sit
   chunk-0 error (one scale per row of x and per column of W, vs MX's one scale per 32 values).
 - `LINGBOT_FFN_MX=0` alone changes nothing (frames byte-identical to v4): `LINGBOT_LIN_MX=1` already routes the FFN
   Linears. Keeping the 3 trn3 skip layers in bf16 does not fix chunk 0 (0.050). FFN-only passes chunk 0 but drifts more.
+
+### Where the FP8 error comes from (loop step 6)
+
+- Control (`LINGBOT_MX_BACKEND=bf16ref`): the fp8_lin call sites, layouts, K padding, RP_POST and glue with exact bf16
+  matmuls pass every gate (c0 0.0126 vs bf16 0.0139). The plumbing adds no error, only 2.9% time: the error is the
+  quantization.
+- Kernel vs simulation (eager, dev pod): kernels/fp8_mm.py v2 and v4 equal the CPU simulation of the same math
+  (per-row x, per-column W, e4m3 at most 240) at M = 256, 1088, 1152, 2176, 4320, on Gaussian and GELU-shaped data:
+  rel 0.0375-0.0377 both, no bad rows.
+- CPU fp32 simulation on the real chunk-0 inputs (perf/mxv/fp8_layer_err.py; every other op fp32): every Linear's own
+  error is 0.018-0.035 (cam_injector_layer1 0.035, self_attn.o 0.030, ffn.2 0.027, cam_scale/shift 0.003). Finer
+  scales help each by 2-5% only (128-long K blocks 0.043 c0 vs 0.045). End to end (c0s0 vs fp32): all FP8 0.045, all but
+  ffn.2 0.034; MX with a no-clip power-of-two scale per 32 (mx32c) 0.036 -- trn3 measured 0.039 on device, so the
+  simulation is calibrated. The OCP floor-scale MX rule (clips at 448) is 0.072.
+- Device disagrees with the simulation on ffn.2: bf16 ffn.2 leaves c0 at 0.055. Device attribution per Linear group
+  (4 chips, `ONLY=attr bash perf/mxv/trn2_acc_pods.sh apply`): running.
