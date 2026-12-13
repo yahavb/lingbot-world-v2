@@ -14,16 +14,18 @@ render() {   # tag node extra [layout claim]
       -e "s/__CFG__/fp8_lin/g" -e "s/__NODE__/$node/g" -e "s/__CLAIM__/$claim/g" -e "s|__CCX__|$CC|g" \
       -e "s|__EXTRA__|$BASE $ex|g" trn2-lbw-pod.tmpl.yaml | kubectl --context keep-ray "$ACT" -f -
 }
-if [ "${ONLY:-}" != dn ]; then
+# ONLY=skip|dn|ref (required): which group to render
+case "${ONLY:?set ONLY=skip|dn|ref}" in
+skip)
 render fp8_lin_skip3 "$B" "LINGBOT_LIN_MX_SKIP=self_attn.o:cross_attn.o:cam_injector_layer2"   # trn3's 8-chip skip set
 render fp8_lin_ffnonly "$B" "LINGBOT_LIN_MX=0"                                                  # FP8 FFN, bf16 attention
-render fp8_lin_linonly "$C" "LINGBOT_FFN_MX=0"                                                  # FP8 attention, bf16 FFN
-fi
-if [ "${ONLY:-}" != ref ]; then
-# CPU fp32 sim (perf/mxv/fp8_layer_err.py): ffn.2 is the worst-fitting Linear; all-but-ffn.2 c0s0 0.034 vs all 0.045
+render fp8_lin_linonly "$C" "LINGBOT_FFN_MX=0"   # same as all: LIN_MX implies FFN_MX (frames byte-identical to v4)
+;;
+dn)  # CPU fp32 sim (perf/mxv/fp8_layer_err.py): all-but-ffn.2 c0s0 0.034 vs all 0.045
 render fp8_lin_dnbf "$B" "LINGBOT_FFN_DOWN_BF16=1"                                             # ffn.2 bf16
 render fp8_lin_dnbf4 "$C" "LINGBOT_FFN_DOWN_BF16=1" c4 l-lnc2                                  # same, 4 chips
-fi
-# control: the fp8_lin path with exact bf16 matmuls (kernels/ffn_mx.py bf16ref) -- the error of the plumbing alone.
-# 4 chips: bf16 weights do not fit 8.
+;;
+ref)  # control: the fp8_lin path with exact bf16 matmuls (kernels/ffn_mx.py bf16ref); 4 chips (bf16 does not fit 8)
 render fp8_lin_bfref4 "$C" "LINGBOT_MX_BACKEND=bf16ref" c4 l-lnc2
+;;
+esac
