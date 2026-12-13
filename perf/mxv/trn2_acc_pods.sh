@@ -19,6 +19,11 @@ render fp8_lin_skip3 "$B" "LINGBOT_LIN_MX_SKIP=self_attn.o:cross_attn.o:cam_inje
 render fp8_lin_ffnonly "$B" "LINGBOT_LIN_MX=0"                                                  # FP8 FFN, bf16 attention
 render fp8_lin_linonly "$C" "LINGBOT_FFN_MX=0"                                                  # FP8 attention, bf16 FFN
 fi
+if [ "${ONLY:-}" != ref ]; then
 # CPU fp32 sim (perf/mxv/fp8_layer_err.py): ffn.2 is the worst-fitting Linear; all-but-ffn.2 c0s0 0.034 vs all 0.045
 render fp8_lin_dnbf "$B" "LINGBOT_FFN_DOWN_BF16=1"                                             # ffn.2 bf16
 render fp8_lin_dnbf4 "$C" "LINGBOT_FFN_DOWN_BF16=1" c4 l-lnc2                                  # same, 4 chips
+fi
+# control: the fp8_lin path with exact bf16 matmuls (kernels/ffn_mx.py bf16ref) -- the error of the plumbing alone.
+# 4 chips: bf16 weights do not fit 8.
+render fp8_lin_bfref4 "$C" "LINGBOT_MX_BACKEND=bf16ref" c4 l-lnc2

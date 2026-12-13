@@ -255,3 +255,22 @@ if os.environ.get("LINGBOT_MX_BACKEND", "mx") == "fp8":
 
     def mm_eager(x, w_data, w_scales):  # noqa: F811
         return _F8_MM(x, w_data, w_scales)
+
+# LINGBOT_MX_BACKEND=bf16ref: the same call sites and padded layouts, plain bf16 matmuls (x @ W^T, fp32 accumulate).
+# An accuracy control: what the MX/FP8 plumbing (RP_POST, glue, folds, K padding) costs without any quantization.
+if os.environ.get("LINGBOT_MX_BACKEND", "mx") == "bf16ref":
+    K_ALIGN = 256
+    import torch
+    FP8 = "bf16 reference (no quantization)"
+    _TUNED_ON = True     # only widens the load self-check to 1% of max (compiled vs eager bf16 may sum differently)
+
+    def prequantize_weight(w):  # noqa: F811   w [N, Kp] bf16 -> ([Kp, N] bf16, unused scales)
+        return w.t().contiguous(), torch.ones(1, w.shape[0], dtype=torch.float32, device=w.device)
+
+    def mm(x, w_data, w_scales):  # noqa: F811
+        k = w_data.shape[0]
+        if x.shape[1] != k:
+            x = torch.nn.functional.pad(x, (0, k - x.shape[1]))
+        return torch.matmul(x.to(torch.bfloat16), w_data)
+
+    mm_eager = mm
