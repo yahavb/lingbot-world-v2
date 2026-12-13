@@ -14,8 +14,8 @@ render() {   # tag node extra [layout claim]
       -e "s/__CFG__/fp8_lin/g" -e "s/__NODE__/$node/g" -e "s/__CLAIM__/$claim/g" -e "s|__CCX__|$CC|g" \
       -e "s|__EXTRA__|$BASE $ex|g" trn2-lbw-pod.tmpl.yaml | kubectl --context keep-ray "$ACT" -f -
 }
-# ONLY=skip|dn|ref|attr (required): which group to render
-case "${ONLY:?set ONLY=skip|dn|ref|attr}" in
+# ONLY=skip|dn|ref|attr|nsa8 (required): which group to render
+case "${ONLY:?set ONLY=skip|dn|ref|attr|nsa8}" in
 skip)
 render fp8_lin_skip3 "$B" "LINGBOT_LIN_MX_SKIP=self_attn.o:cross_attn.o:cam_injector_layer2"   # trn3's 8-chip skip set
 render fp8_lin_ffnonly "$B" "LINGBOT_LIN_MX=0"                                                  # FP8 FFN, bf16 attention
@@ -34,5 +34,8 @@ render fp8_lin_nsa4 "$B" "LINGBOT_LIN_MX_SKIP=self_attn.q:self_attn.k:self_attn.
 render fp8_lin_nca4 "$B" "LINGBOT_LIN_MX_SKIP=cross_attn.q:cross_attn.k:cross_attn.v:cross_attn.o" c4 l-lnc2
 render fp8_lin_ffn4 "$C" "LINGBOT_LIN_MX=0" c4 l-lnc2
 render fp8_lin_up4 "$C" "LINGBOT_LIN_MX=0 LINGBOT_FFN_DOWN_BF16=1" c4 l-lnc2
+;;
+nsa8)  # 4-chip attribution: self-attn bf16 c0 0.032 (pass G0), ffn.0-only 0.028 (+G1); the 8-chip candidate
+render fp8_lin_nsa8 "$C" "LINGBOT_LIN_MX_SKIP=self_attn.q:self_attn.k:self_attn.v:self_attn.o"
 ;;
 esac
