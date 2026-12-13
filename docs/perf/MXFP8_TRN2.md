@@ -77,5 +77,32 @@ when every step has a measured answer (a number, or a reproduced error that expl
 
 ### 3. LingBot e2e on trn2 (the 16.89 fps trn3 config, LINGBOT_CTE_SCALAR_ROWMAX=0)
 
-- 8 chips bf16, first try: out of device memory at NEFF load (DMA rings for spill reload, 158 MB). trn2 has 96 GB per
-  device, 24 GB per LNC2 rank. Retried with the runtime OOM log.
+81 frames 480x768, examples/03, seed 42, 4 steps; GEN = last of 3 warm passes, VAE = faster of 2 decodes, same flags
+for every design (perf/mxv/lbw_ladder.sh F4). FP8 = `fp8_lin`: every MX call site on kernels/fp8_mm.py
+(`LINGBOT_MX_BACKEND=fp8`). Load-time self-check: compiled == eager (max|d| 0), rel vs the fp32 matmul 0.0375.
+
+| Chips | Design | GEN ms (warm runs) | VAE ms | fps | vs trn2 bf16 | trn3 same row (fps) | gate |
+|---|---|---|---|---|---|---|---|
+| 4 (TP4xCP4) | bf16 | 6064.8, 6061.1 | 742 | 11.91 | - | 14.96 | ref (B) |
+| 4 | MXFP8 | does not run (float8_e8m0fnu) | | | | 16.79 | |
+| 4 | FP8 v2 | 6771.8, 6838.0 | 744 | 10.68 | +12.8% GEN | | FAIL: c0 rel 0.057, video 21.08 dB |
+| 4 | FP8 v4 | 7591.1, 6796.9 | 749 | 10.73 | +12.1% GEN | | FAIL: c0 rel 0.057, video 21.08 dB |
+| 8 (TP4xCP8) | bf16 | does not load: device OOM (tensors 18.6 GB + spill rings 3.2 GB of 24 per rank); BLOCK_GROUP=1 and EMPTY_CACHE_SEQ=1 also OOM | | | | 19.10 | |
+| 8 | MXFP8 | does not run (float8_e8m0fnu) | | | | 25.19 | |
+| 8 | FP8 v2 | 4253.7, 4252.5 | 416 | 17.35 | (bf16 does not fit) | | not gated (same math as v4) |
+| 8 | FP8 v4 | 4149.5, 4154.9 | 413 | 17.73 | (bf16 does not fit) | | FAIL: c0 rel 0.054, video 20.64 dB |
+| 8 | FP8 v4, 3 trn3 skip layers bf16 | 4140.4, 4171.7 | 412 | 17.67 | | | FAIL: c0 rel 0.050, video 20.25 dB |
+| 8 | FP8 v4, FFN only | 4443.0, 4429.4 | 413 | 16.73 | | | FAIL: c0 rel 0.044 (passes G0), video 19.69 dB |
+
+- 8 chips: FP8 is what makes the 8-chip layout fit on trn2 (peak 10.8 GiB per rank), as MX made 720p fit on 4 trn3 chips.
+- 4 chips: FP8 is 12% slower than bf16 although every block Linear is 1.1-1.8x faster alone. Profile (4 chips bf16):
+  the 2-block DiT graph is 92.6% of GEN, 8.79 ms per call (4.4 ms per block). FP8 profile and engine pairs: running.
+- Accuracy (perf/e2e/gate.sh, R = CPU fp32 rollout of the trn2 bf16 inputs, B = trn2 bf16 4 chips):
+  bf16 4 chips vs R: first 9 frames 40.29 dB, chunk-0 rel 0.0139, video 21.69 dB (bf16 itself drifts from fp32 over
+  the 7 chunks: rel 0.018 -> 0.46). Every FP8 variant passes first-9 (>= 27 dB), sharpness and worst frame, and fails
+  G1 (video within 0.5 dB of bf16) and G3 (chunk-0 error within 1.3x of bf16: FP8 is 3-4x).
+- Same check for trn3 MXFP8 (MXFP8_VISION.md): first 9 frames 31.54 dB, chunk-0 rel 0.039, video 20.51 dB. So trn2
+  FP8 at 8 chips (30.20 dB, 0.054, 20.64 dB) is as close to fp32 over the video as trn3 MX, with about 1.4x the
+  chunk-0 error (one scale per row of x and per column of W, vs MX's one scale per 32 values).
+- `LINGBOT_FFN_MX=0` alone changes nothing (frames byte-identical to v4): `LINGBOT_LIN_MX=1` already routes the FFN
+  Linears. Keeping the 3 trn3 skip layers in bf16 does not fix chunk 0 (0.050). FFN-only passes chunk 0 but drifts more.

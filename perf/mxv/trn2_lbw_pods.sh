@@ -22,5 +22,6 @@ while IFS='|' read -r lay cfg tag node claim ccx extra; do
 done <<ROWS
 c4|fp8_lin|fp8_lin|$A|l-lnc2|$F8CC|$T2
 c8|fp8_lin|fp8_lin|$B|xl-lnc2|$F8CC|$T2
+c4|fp8_lin|fp8_lin_v4|$A|l-lnc2|$F8CC|$T2 LINGBOT_FP8_KERNEL=v4
 c8|fp8_lin|fp8_lin_v4|$B|xl-lnc2|$F8CC|$T2 LINGBOT_FP8_KERNEL=v4
 ROWS
