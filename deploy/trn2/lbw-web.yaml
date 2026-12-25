@@ -2,6 +2,8 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  labels:
+    owner: yahavb-mg-loop
   name: lbw-web
   namespace: default
 spec:
@@ -13,6 +15,7 @@ spec:
     metadata:
       labels:
         app: lbw-web
+        owner: yahavb-mg-loop
     spec:
       containers:
       - command:
@@ -30,7 +33,7 @@ spec:
         - name: HOST
           value: 0.0.0.0
         - name: VLM_URL
-          value: http://muse-glimmer-30b-vllm.default.svc.cluster.local:8000/v1
+          value: http://muse-glimmer-30b-sglang.default.svc.cluster.local:8000/v1
         - name: LBW_URL
           value: http://lbw-dit.default.svc.cluster.local:8000
         - name: URL_PREFIX
@@ -50,4 +53,5 @@ spec:
             cpu: "4"
             memory: 16Gi
       nodeSelector:
+        kubernetes.io/hostname: ip-192-168-120-137.ap-southeast-4.compute.internal
         node-type: trn2
