@@ -1,7 +1,7 @@
 # Muse-Glimmer-30B on the sglang-neuron plugin (image + video + text), the demo's VLM on trn2 (lbw-web VLM_URL).
 # Plugin: github.com/yahavb/sglang-neuron branch muse-glimmer-vision (PR sgl-project/sglang-neuron#46), pinned by
 # PLUGIN_REF; recipe docs/model-recipes/muse-glimmer.md there. TP 8 on 2 trn2 devices at LNC2 (claim m-trn2, the
-# vLLM layout). Up to 13 streams (decode graphs for 1, 6, 13), KV pool 16384 tokens, prefix cache off.
+# vLLM layout). Commit 4dc1825 (head of PR 46 on 2026-12-25). Up to 13 streams (decode graphs for 1, 6, 13), KV pool 16384 tokens, prefix cache off.
 # Weights and compile caches on the node (hostPath /opt/muse-glimmer-30b, shared with the vLLM deploy's HF cache).
 # Written by hand (not by mk.py). Service is ClusterIP only.
 apiVersion: apps/v1
@@ -91,7 +91,7 @@ spec:
             - {name: NEURON_LOGICAL_NC_CONFIG, value: "2"}
             - {name: PLUGIN_REPO, value: "https://github.com/yahavb/sglang-neuron.git"}
             - {name: PLUGIN_BRANCH, value: "muse-glimmer-vision"}
-            - {name: PLUGIN_REF, value: "05fb3e4"}
+            - {name: PLUGIN_REF, value: "4dc1825"}
             # the flags of PR 46 (recipe docs/model-recipes/muse-glimmer.md)
             - {name: MUSE_GLIMMER_TKG_ATTN, value: "1"}
             - {name: MUSE_GLIMMER_NEURON_MODEL_TYPE, value: "transformer"}
@@ -101,6 +101,13 @@ spec:
             - {name: MUSE_GLIMMER_PREFILL_BUCKETS, value: "128,512"}
             - {name: MUSE_GLIMMER_LM_HEAD_IN_OUT, value: "1"}
             - {name: MUSE_GLIMMER_TKG_FUSED_NORM, value: "1"}
+            # decode kernels of the recipe that hold at TP8 (4 query heads, 1 KV head a rank)
+            - {name: MUSE_GLIMMER_TKG_SB_OUT, value: "1"}
+            - {name: MUSE_GLIMMER_MLP_SPLIT, value: "1"}
+            # Left out at TP8 (measured 2026-12-25 on this node, one stream, 256 tokens, text / image / clip tok/s):
+            #   MUSE_GLIMMER_NORM_ADD: compiles, answers right, but slower: 66.8 / 66.3 / 66.2 vs 72.6 / 71.8 / 71.6
+            #   without it; with MUSE_GLIMMER_NORM_ATTN too 66.2 / 65.3 / 65.1 (it needs NORM_ADD, so it goes too).
+            #   MUSE_GLIMMER_TKG_HEADSPLIT: needs 2 query heads a rank (TP16); graph.py turns it off at 4 a rank.
             - name: HF_TOKEN
               valueFrom: {secretKeyRef: {name: hf-token, key: HF_TOKEN}}
       volumes:
